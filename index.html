@@ -597,10 +597,10 @@
               return allData;
             };
             
-            const [kampen, townhome, flcondo] = await Promise.all([
-              fetchRateForSite('kampen_readings', 'Kampen', timeRange),
-              fetchRateForSite('townhome_readings', 'Townhome', timeRange),
-              fetchRateForSite('flcondo_readings', 'FLcondo', timeRange)
+            const [kampenData, townhomeData, flcondoData] = await Promise.all([
+              fetchAllPages('kampen_readings'),
+              fetchAllPages('townhome_readings'),
+              fetchAllPages('flcondo_readings')
             ]);
 
             const taggedKampenData = Array.isArray(kampenData) ? kampenData.map(row => ({ ...row, site_name: 'Kampen' })) : [];
@@ -1432,14 +1432,26 @@
         let allData = [];
         let offset = 0;
         // Newest-first so a cap can only ever drop the OLDEST rows, never the most recent.
+        // A site whose table lacks this column (e.g. FLcondo has no
+        // heat_iatr_adjust_weekly) returns an HTTP error. Fail gracefully for
+        // that site only — return what we have (empty) so the other sites still plot.
         while (offset < safetyCap) {
-          const response = await fetch(
-            `${SUPABASE_URL}/rest/v1/${table}?select=created_at,${col}&created_at=gte.${startDate}&created_at=lte.${nowISO}&${col}=not.is.null&order=created_at.desc&limit=${batchSize}&offset=${offset}`,
-            { headers: { 'apikey': SUPABASE_KEY, 'Authorization': `Bearer ${SUPABASE_KEY}` } }
-          );
-          if (!response.ok) throw new Error(`Failed to fetch ${siteName}: ${response.statusText}`);
+          let response;
+          try {
+            response = await fetch(
+              `${SUPABASE_URL}/rest/v1/${table}?select=created_at,${col}&created_at=gte.${startDate}&created_at=lte.${nowISO}&${col}=not.is.null&order=created_at.desc&limit=${batchSize}&offset=${offset}`,
+              { headers: { 'apikey': SUPABASE_KEY, 'Authorization': `Bearer ${SUPABASE_KEY}` } }
+            );
+          } catch (e) {
+            console.warn(`${siteName}: ${col} fetch failed (network)`, e);
+            return [];
+          }
+          if (!response.ok) {
+            console.warn(`${siteName}: ${col} unavailable (${response.status} ${response.statusText}) — skipping this site`);
+            return [];
+          }
           const batch = await response.json();
-          if (batch.length === 0) break;
+          if (!Array.isArray(batch) || batch.length === 0) break;
           allData = allData.concat(batch);
           if (batch.length < batchSize) break;
           offset += batchSize;
