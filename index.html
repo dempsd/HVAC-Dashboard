@@ -598,9 +598,9 @@
             };
             
             const [kampen, townhome, flcondo] = await Promise.all([
-              fetchRateForSite('kampen_readings', 'Kampen', timeRange).catch(() => []),
-              fetchRateForSite('townhome_readings', 'Townhome', timeRange).catch(() => []),
-              fetchRateForSite('flcondo_readings', 'FLcondo', timeRange).catch(() => [])
+              fetchRateForSite('kampen_readings', 'Kampen', timeRange),
+              fetchRateForSite('townhome_readings', 'Townhome', timeRange),
+              fetchRateForSite('flcondo_readings', 'FLcondo', timeRange)
             ]);
 
             const taggedKampenData = Array.isArray(kampenData) ? kampenData.map(row => ({ ...row, site_name: 'Kampen' })) : [];
